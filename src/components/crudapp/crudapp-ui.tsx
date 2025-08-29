@@ -1,19 +1,19 @@
 import { ellipsify } from '@wallet-ui/react'
 import {
   useCrudappAccountsQuery,
-  useCrudappCloseMutation,
-  useCrudappDecrementMutation,
-  useCrudappIncrementMutation,
-  useCrudappInitializeMutation,
+  useCrudappCreateJournalEntryMutation,
+  useCrudappUpdateJournalEntryMutation,
+  useCrudappDeleteJournalEntryMutation,
   useCrudappProgram,
   useCrudappProgramId,
-  useCrudappSetMutation,
 } from './crudapp-data-access'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { ExplorerLink } from '../cluster/cluster-ui'
-import { CrudappAccount } from '@project/anchor'
-import { ReactNode } from 'react'
+import { JournalEntryAccount } from '@project/anchor'
+import { ReactNode, useState } from 'react'
 
 export function CrudappProgramExplorerLink() {
   const programId = useCrudappProgramId()
@@ -31,16 +31,16 @@ export function CrudappList() {
   if (!crudappAccountsQuery.data?.length) {
     return (
       <div className="text-center">
-        <h2 className={'text-2xl'}>No accounts</h2>
-        No accounts found. Initialize one to get started.
+        <h2 className={'text-2xl'}>No journal entries</h2>
+        No journal entries found. Create one to get started.
       </div>
     )
   }
 
   return (
     <div className="grid lg:grid-cols-2 gap-4">
-      {crudappAccountsQuery.data?.map((crudapp) => (
-        <CrudappCard key={crudapp.address} crudapp={crudapp} />
+      {crudappAccountsQuery.data?.map((journalEntry) => (
+        <JournalEntryCard key={journalEntry.address} journalEntry={journalEntry} />
       ))}
     </div>
   )
@@ -64,92 +64,180 @@ export function CrudappProgramGuard({ children }: { children: ReactNode }) {
   return children
 }
 
-function CrudappCard({ crudapp }: { crudapp: CrudappAccount }) {
+function JournalEntryCard({ journalEntry }: { journalEntry: JournalEntryAccount }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Crudapp: {crudapp.data.count}</CardTitle>
+        <CardTitle className="truncate">{journalEntry.data.title}</CardTitle>
         <CardDescription>
-          Account: <ExplorerLink address={crudapp.address} label={ellipsify(crudapp.address)} />
+          Account: <ExplorerLink address={journalEntry.address} label={ellipsify(journalEntry.address)} />
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="flex gap-4 justify-evenly">
-          <CrudappButtonIncrement crudapp={crudapp} />
-          <CrudappButtonSet crudapp={crudapp} />
-          <CrudappButtonDecrement crudapp={crudapp} />
-          <CrudappButtonClose crudapp={crudapp} />
+        <div className="mb-4">
+          <p className="text-sm text-muted-foreground mb-2">Message:</p>
+          <p className="text-sm break-words">{journalEntry.data.message}</p>
+        </div>
+        <div className="flex gap-2 justify-end">
+          <JournalEntryButtonUpdate journalEntry={journalEntry} />
+          <JournalEntryButtonDelete journalEntry={journalEntry} />
         </div>
       </CardContent>
     </Card>
   )
 }
 
-export function CrudappButtonInitialize() {
-  const mutationInitialize = useCrudappInitializeMutation()
+export function CrudappButtonCreateJournalEntry() {
+  const [isOpen, setIsOpen] = useState(false)
+  const [title, setTitle] = useState('')
+  const [message, setMessage] = useState('')
+  const createMutation = useCrudappCreateJournalEntryMutation()
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!title.trim() || !message.trim()) return
+
+    try {
+      await createMutation.mutateAsync({ title: title.trim(), message: message.trim() })
+      setTitle('')
+      setMessage('')
+      setIsOpen(false)
+    } catch (error) {
+      console.error('Failed to create journal entry:', error)
+    }
+  }
+
+  if (!isOpen) {
+    return (
+      <Button onClick={() => setIsOpen(true)}>
+        Create Journal Entry
+      </Button>
+    )
+  }
 
   return (
-    <Button onClick={() => mutationInitialize.mutateAsync()} disabled={mutationInitialize.isPending}>
-      Initialize Crudapp {mutationInitialize.isPending && '...'}
-    </Button>
+    <div className="space-y-4 p-4 border rounded-lg bg-card">
+      <h3 className="text-lg font-semibold">Create New Journal Entry</h3>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <Input
+            placeholder="Enter title (max 50 characters)"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={50}
+            required
+          />
+        </div>
+        <div>
+          <Textarea
+            placeholder="Enter your message (max 1000 characters)"
+            value={message}
+            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setMessage(e.target.value)}
+            maxLength={1000}
+            rows={4}
+            required
+          />
+        </div>
+        <div className="flex gap-2">
+          <Button
+            type="submit"
+            disabled={createMutation.isPending || !title.trim() || !message.trim()}
+          >
+            {createMutation.isPending ? 'Creating...' : 'Create'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setIsOpen(false)
+              setTitle('')
+              setMessage('')
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </div>
   )
 }
 
-export function CrudappButtonIncrement({ crudapp }: { crudapp: CrudappAccount }) {
-  const incrementMutation = useCrudappIncrementMutation({ crudapp })
+export function JournalEntryButtonUpdate({ journalEntry }: { journalEntry: JournalEntryAccount }) {
+  const [isEditing, setIsEditing] = useState(false)
+  const [message, setMessage] = useState(journalEntry.data.message)
+  const updateMutation = useCrudappUpdateJournalEntryMutation({ journalEntry })
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!message.trim()) return
+
+    try {
+      await updateMutation.mutateAsync({ message: message.trim() })
+      setIsEditing(false)
+    } catch (error) {
+      console.error('Failed to update journal entry:', error)
+    }
+  }
+
+  if (!isEditing) {
+    return (
+      <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>
+        Edit
+      </Button>
+    )
+  }
 
   return (
-    <Button variant="outline" onClick={() => incrementMutation.mutateAsync()} disabled={incrementMutation.isPending}>
-      Increment
-    </Button>
+    <div className="space-y-2 w-full">
+      <form onSubmit={handleSubmit} className="space-y-2">
+        <Textarea
+          value={message}
+          onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setMessage(e.target.value)}
+          maxLength={1000}
+          rows={3}
+          required
+        />
+        <div className="flex gap-2">
+          <Button
+            type="submit"
+            size="sm"
+            disabled={updateMutation.isPending || !message.trim()}
+          >
+            {updateMutation.isPending ? 'Saving...' : 'Save'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setIsEditing(false)
+              setMessage(journalEntry.data.message)
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </div>
   )
 }
 
-export function CrudappButtonSet({ crudapp }: { crudapp: CrudappAccount }) {
-  const setMutation = useCrudappSetMutation({ crudapp })
-
-  return (
-    <Button
-      variant="outline"
-      onClick={() => {
-        const value = window.prompt('Set value to:', crudapp.data.count.toString() ?? '0')
-        if (!value || parseInt(value) === crudapp.data.count || isNaN(parseInt(value))) {
-          return
-        }
-        return setMutation.mutateAsync(parseInt(value))
-      }}
-      disabled={setMutation.isPending}
-    >
-      Set
-    </Button>
-  )
-}
-
-export function CrudappButtonDecrement({ crudapp }: { crudapp: CrudappAccount }) {
-  const decrementMutation = useCrudappDecrementMutation({ crudapp })
-
-  return (
-    <Button variant="outline" onClick={() => decrementMutation.mutateAsync()} disabled={decrementMutation.isPending}>
-      Decrement
-    </Button>
-  )
-}
-
-export function CrudappButtonClose({ crudapp }: { crudapp: CrudappAccount }) {
-  const closeMutation = useCrudappCloseMutation({ crudapp })
+export function JournalEntryButtonDelete({ journalEntry }: { journalEntry: JournalEntryAccount }) {
+  const deleteMutation = useCrudappDeleteJournalEntryMutation({ journalEntry })
 
   return (
     <Button
       variant="destructive"
+      size="sm"
       onClick={() => {
-        if (!window.confirm('Are you sure you want to close this account?')) {
+        if (!window.confirm(`Are you sure you want to delete "${journalEntry.data.title}"?`)) {
           return
         }
-        return closeMutation.mutateAsync()
+        return deleteMutation.mutateAsync()
       }}
-      disabled={closeMutation.isPending}
+      disabled={deleteMutation.isPending}
     >
-      Close
+      {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
     </Button>
   )
 }

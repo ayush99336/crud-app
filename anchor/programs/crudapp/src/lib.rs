@@ -2,7 +2,7 @@
 
 use anchor_lang::prelude::*;
 
-declare_id!("JAVuBXeBZqXNtS73azhBDAoYaaAFfo4gWXoZe2e7Jf8H");
+declare_id!("FLaWV1ZMECAC6MhWgfbsZqfViPLG1RQtWVivMKkL7Hz9");
 
 #[program]
 pub mod crudapp {
@@ -18,9 +18,21 @@ pub mod crudapp {
         entry.owner = ctx.accounts.owner.key();
         Ok(())
     }
-    
-    pub fn update_journal(ctx:Context<Updata>)
-    
+
+    pub fn update_journal(
+        ctx: Context<UpdateEntry>,
+        _title: String,
+        message: String,
+    ) -> Result<()> {
+        let entry = &mut ctx.accounts.journal_entry;
+        entry.message = message;
+
+        Ok(())
+    }
+
+    pub fn delete_journal_entry(_ctx: Context<DeleteEntry>, _title: String) -> Result<()> {
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -33,7 +45,24 @@ pub struct CreateEntry<'info> {
     pub owner: Signer<'info>,
     pub system_program: Program<'info, System>,
 }
-
+#[derive(Accounts)]
+#[instruction(title:String)]
+pub struct UpdateEntry<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(mut,seeds=[title.as_bytes(),owner.key().as_ref()], realloc=8+JournalEntryState::INIT_SPACE,realloc::payer=owner,realloc::zero=true,bump)]
+    pub journal_entry: Account<'info, JournalEntryState>,
+    pub system_program: Program<'info, System>,
+}
+#[derive(Accounts)]
+#[instruction(title:String)]
+pub struct DeleteEntry<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(mut,seeds=[title.as_bytes(),owner.key().as_ref()],bump,close=owner)]
+    pub journal_entry: Account<'info, JournalEntryState>,
+    pub system_program: Program<'info, System>,
+}
 #[account]
 #[derive(InitSpace)]
 pub struct JournalEntryState {

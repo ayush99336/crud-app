@@ -2,10 +2,21 @@
 import { Account, address, getBase58Decoder, SolanaClient } from 'gill'
 import { SolanaClusterId } from '@wallet-ui/react'
 import { getProgramAccountsDecoded } from './helpers/get-program-accounts-decoded'
-import { Crudapp, CRUDAPP_DISCRIMINATOR, CRUDAPP_PROGRAM_ADDRESS, getCrudappDecoder } from './client/js'
+import {
+  JournalEntryState,
+  JOURNAL_ENTRY_STATE_DISCRIMINATOR,
+  CRUDAPP_PROGRAM_ADDRESS,
+  getJournalEntryStateDecoder,
+  getCreateJournalEntryInstruction,
+  getCreateJournalEntryInstructionAsync,
+  getUpdateJournalInstruction,
+  getUpdateJournalInstructionAsync,
+  getDeleteJournalEntryInstruction,
+  getDeleteJournalEntryInstructionAsync,
+} from './client/js'
 import CrudappIDL from '../target/idl/crudapp.json'
 
-export type CrudappAccount = Account<Crudapp, string>
+export type JournalEntryAccount = Account<JournalEntryState, string>
 
 // Re-export the generated IDL and type
 export { CrudappIDL }
@@ -16,7 +27,7 @@ export function getCrudappProgramId(cluster: SolanaClusterId) {
     case 'solana:devnet':
     case 'solana:testnet':
       // This is the program ID for the Crudapp program on devnet and testnet.
-      return address('6z68wfurCMYkZG51s1Et9BJEd9nJGUusjHXNt4dGbNNF')
+      return address(CRUDAPP_PROGRAM_ADDRESS)
     case 'solana:mainnet':
     default:
       return CRUDAPP_PROGRAM_ADDRESS
@@ -27,8 +38,8 @@ export * from './client/js'
 
 export function getCrudappProgramAccounts(rpc: SolanaClient['rpc']) {
   return getProgramAccountsDecoded(rpc, {
-    decoder: getCrudappDecoder(),
-    filter: getBase58Decoder().decode(CRUDAPP_DISCRIMINATOR),
+    decoder: getJournalEntryStateDecoder(),
+    filter: getBase58Decoder().decode(JOURNAL_ENTRY_STATE_DISCRIMINATOR),
     programAddress: CRUDAPP_PROGRAM_ADDRESS,
   })
 }

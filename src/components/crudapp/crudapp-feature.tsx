@@ -1,5 +1,5 @@
 import { WalletButton } from '../solana/solana-provider'
-import { CrudappButtonInitialize, CrudappList, CrudappProgramExplorerLink, CrudappProgramGuard } from './crudapp-ui'
+import { CrudappButtonCreateJournalEntry, CrudappList, CrudappProgramExplorerLink, CrudappProgramGuard } from './crudapp-ui'
 import { AppHero } from '../app-hero'
 import { useWalletUi } from '@wallet-ui/react'
 
@@ -9,18 +9,18 @@ export default function CrudappFeature() {
   return (
     <CrudappProgramGuard>
       <AppHero
-        title="Crudapp"
+        title="Journal CRUD App"
         subtitle={
           account
-            ? "Initialize a new crudapp onchain by clicking the button. Use the program's methods (increment, decrement, set, and close) to change the state of the account."
-            : 'Select a wallet to run the program.'
+            ? "Create, read, update, and delete journal entries on the Solana blockchain. Each entry has a title (max 50 chars) and message (max 1000 chars)."
+            : 'Connect your wallet to start managing your journal entries.'
         }
       >
         <p className="mb-6">
           <CrudappProgramExplorerLink />
         </p>
         {account ? (
-          <CrudappButtonInitialize />
+          <CrudappButtonCreateJournalEntry />
         ) : (
           <div style={{ display: 'inline-block' }}>
             <WalletButton />

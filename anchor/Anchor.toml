@@ -6,7 +6,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-crudapp = "JAVuBXeBZqXNtS73azhBDAoYaaAFfo4gWXoZe2e7Jf8H"
+crudapp = "FLaWV1ZMECAC6MhWgfbsZqfViPLG1RQtWVivMKkL7Hz9"
 
 [registry]
 url = "https://api.apr.dev"
