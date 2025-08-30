@@ -1,0 +1,11 @@
+> cd anchor && anchor deploy --provider.cluster devnet
+
+Deploying cluster: https://api.devnet.solana.com
+Upgrade authority: /home/ayush99336/.config/solana/id.json
+Deploying program "crudapp"...
+Program path: /home/ayush99336/Desktop/BlockchainDev/School of Solana Fellowship S7/Solana Personal/crud-app/anchor/target/deploy/crudapp.so...
+Program Id: FLaWV1ZMECAC6MhWgfbsZqfViPLG1RQtWVivMKkL7Hz9
+
+Signature: 2cdtsUEGwg9CPoYwRJZSJpLpVcynzULjsDxoLNApwUeJ2UUGTvbPjoPDgMxNTFd896fFVffQoZjj2MVV9ao2rPrT
+
+Deploy success
