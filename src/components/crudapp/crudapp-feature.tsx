@@ -8,26 +8,25 @@ export default function CrudappFeature() {
 
   return (
     <CrudappProgramGuard>
-      <AppHero
-        title="Journal CRUD App"
-        subtitle={
-          account
-            ? "Create, read, update, and delete journal entries on the Solana blockchain. Each entry has a title (max 50 chars) and message (max 1000 chars)."
-            : 'Connect your wallet to start managing your journal entries.'
-        }
-      >
-        <p className="mb-6">
-          <CrudappProgramExplorerLink />
-        </p>
-        {account ? (
-          <CrudappButtonCreateJournalEntry />
-        ) : (
-          <div style={{ display: 'inline-block' }}>
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold">Journal CRUD App</h1>
+          <div>
+            <CrudappProgramExplorerLink />
+          </div>
+        </div>
+
+        {!account ? (
+          <div>
             <WalletButton />
           </div>
+        ) : (
+          <>
+            <CrudappButtonCreateJournalEntry />
+            <CrudappList />
+          </>
         )}
-      </AppHero>
-      {account ? <CrudappList /> : null}
+      </div>
     </CrudappProgramGuard>
   )
 }

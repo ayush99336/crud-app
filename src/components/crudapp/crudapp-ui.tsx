@@ -1,4 +1,4 @@
-import { ellipsify } from '@wallet-ui/react'
+import { ellipsify, useWalletUi, useWalletUiSigner } from '@wallet-ui/react'
 import {
   useCrudappAccountsQuery,
   useCrudappCreateJournalEntryMutation,
@@ -6,15 +6,16 @@ import {
   useCrudappDeleteJournalEntryMutation,
   useCrudappProgram,
   useCrudappProgramId,
+  processTransaction,
 } from './crudapp-data-access'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ExplorerLink } from '../cluster/cluster-ui'
-import { JournalEntryAccount } from '@project/anchor'
+import { getCreateJournalEntryInstructionAsync, JournalEntryAccount } from '@project/anchor'
 import { ReactNode, useState } from 'react'
-
+import { get } from 'http'
 export function CrudappProgramExplorerLink() {
   const programId = useCrudappProgramId()
 
@@ -25,20 +26,17 @@ export function CrudappList() {
   const crudappAccountsQuery = useCrudappAccountsQuery()
 
   if (crudappAccountsQuery.isLoading) {
-    return <span className="loading loading-spinner loading-lg"></span>
+    return <div className="text-sm text-muted-foreground">Loading entries…</div>
   }
 
   if (!crudappAccountsQuery.data?.length) {
     return (
-      <div className="text-center">
-        <h2 className={'text-2xl'}>No journal entries</h2>
-        No journal entries found. Create one to get started.
-      </div>
+      <div className="text-sm text-muted-foreground">No journal entries yet.</div>
     )
   }
 
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
+    <div className="grid gap-4">
       {crudappAccountsQuery.data?.map((journalEntry) => (
         <JournalEntryCard key={journalEntry.address} journalEntry={journalEntry} />
       ))}
@@ -49,15 +47,11 @@ export function CrudappList() {
 export function CrudappProgramGuard({ children }: { children: ReactNode }) {
   const programAccountQuery = useCrudappProgram()
 
-  if (programAccountQuery.isLoading) {
-    return <span className="loading loading-spinner loading-lg"></span>
-  }
+  if (programAccountQuery.isLoading) return null
 
   if (!programAccountQuery.data?.value) {
     return (
-      <div className="alert alert-info flex justify-center">
-        <span>Program account not found. Make sure you have deployed the program and are on the correct cluster.</span>
-      </div>
+      <div className="text-sm text-muted-foreground">Program account not found. Deploy the program and check cluster.</div>
     )
   }
 
@@ -67,18 +61,15 @@ export function CrudappProgramGuard({ children }: { children: ReactNode }) {
 function JournalEntryCard({ journalEntry }: { journalEntry: JournalEntryAccount }) {
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="truncate">{journalEntry.data.title}</CardTitle>
-        <CardDescription>
-          Account: <ExplorerLink address={journalEntry.address} label={ellipsify(journalEntry.address)} />
+      <CardHeader className="p-4">
+        <CardTitle className="truncate text-base">{journalEntry.data.title}</CardTitle>
+        <CardDescription className="text-xs">
+          <ExplorerLink address={journalEntry.address} label={ellipsify(journalEntry.address)} />
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <div className="mb-4">
-          <p className="text-sm text-muted-foreground mb-2">Message:</p>
-          <p className="text-sm break-words">{journalEntry.data.message}</p>
-        </div>
-        <div className="flex gap-2 justify-end">
+      <CardContent className="p-4 pt-0">
+        <p className="text-sm break-words mb-3">{journalEntry.data.message}</p>
+        <div className="flex gap-2">
           <JournalEntryButtonUpdate journalEntry={journalEntry} />
           <JournalEntryButtonDelete journalEntry={journalEntry} />
         </div>
@@ -88,36 +79,46 @@ function JournalEntryCard({ journalEntry }: { journalEntry: JournalEntryAccount 
 }
 
 export function CrudappButtonCreateJournalEntry() {
+
+
+  const signer = useWalletUiSigner();
+  const client = useWalletUi().client;
   const [isOpen, setIsOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const createMutation = useCrudappCreateJournalEntryMutation()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || !message.trim()) return
-
+    const t = title.trim()
+    const m = message.trim()
+    if (!t || !m) return
     try {
-      await createMutation.mutateAsync({ title: title.trim(), message: message.trim() })
+      setSubmitting(true)
+      const ix = await getCreateJournalEntryInstructionAsync({
+        owner: signer,
+        title: t,
+        message: m,
+      })
+      const sig = await processTransaction(signer, client, [ix])
+      console.log('Create journal entry tx:', sig)
       setTitle('')
       setMessage('')
       setIsOpen(false)
-    } catch (error) {
-      console.error('Failed to create journal entry:', error)
+    } catch (err) {
+      console.error('Create journal entry failed:', err)
+    } finally {
+      setSubmitting(false)
     }
   }
 
-  if (!isOpen) {
-    return (
-      <Button onClick={() => setIsOpen(true)}>
-        Create Journal Entry
-      </Button>
-    )
-  }
+
+  if (!isOpen) return <Button onClick={() => setIsOpen(true)}>New Entry</Button>
 
   return (
-    <div className="space-y-4 p-4 border rounded-lg bg-card">
-      <h3 className="text-lg font-semibold">Create New Journal Entry</h3>
+    <div className="space-y-3 p-4 border rounded-md bg-card">
+      <h3 className="text-base font-medium">Create Entry</h3>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <Input
@@ -138,12 +139,12 @@ export function CrudappButtonCreateJournalEntry() {
             required
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 justify-end">
           <Button
             type="submit"
-            disabled={createMutation.isPending || !title.trim() || !message.trim()}
+            disabled={submitting || createMutation.isPending || !title.trim() || !message.trim()}
           >
-            {createMutation.isPending ? 'Creating...' : 'Create'}
+            {submitting || createMutation.isPending ? 'Creating…' : 'Create'}
           </Button>
           <Button
             type="button"
@@ -179,13 +180,7 @@ export function JournalEntryButtonUpdate({ journalEntry }: { journalEntry: Journ
     }
   }
 
-  if (!isEditing) {
-    return (
-      <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>
-        Edit
-      </Button>
-    )
-  }
+  if (!isEditing) return <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>Edit</Button>
 
   return (
     <div className="space-y-2 w-full">
@@ -203,7 +198,7 @@ export function JournalEntryButtonUpdate({ journalEntry }: { journalEntry: Journ
             size="sm"
             disabled={updateMutation.isPending || !message.trim()}
           >
-            {updateMutation.isPending ? 'Saving...' : 'Save'}
+            {updateMutation.isPending ? 'Saving…' : 'Save'}
           </Button>
           <Button
             type="button"
@@ -230,14 +225,12 @@ export function JournalEntryButtonDelete({ journalEntry }: { journalEntry: Journ
       variant="destructive"
       size="sm"
       onClick={() => {
-        if (!window.confirm(`Are you sure you want to delete "${journalEntry.data.title}"?`)) {
-          return
-        }
+        if (!window.confirm(`Delete "${journalEntry.data.title}"?`)) return
         return deleteMutation.mutateAsync()
       }}
       disabled={deleteMutation.isPending}
     >
-      {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+      {deleteMutation.isPending ? 'Deleting…' : 'Delete'}
     </Button>
   )
 }

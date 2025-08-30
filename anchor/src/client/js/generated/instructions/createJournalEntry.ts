@@ -176,9 +176,8 @@ export async function getCreateJournalEntryInstructionAsync<
     accounts.journalEntry.value = await getProgramDerivedAddress({
       programAddress,
       seeds: [
-        addEncoderSizePrefix(getUtf8Encoder(), getU32Encoder()).encode(
-          expectSome(args.title)
-        ),
+        // Use raw UTF-8 bytes of the title to match Anchor seeds: [title.as_bytes(), owner.key().as_ref()]
+        getUtf8Encoder().encode(expectSome(args.title)),
         getAddressEncoder().encode(expectAddress(accounts.owner.value)),
       ],
     });

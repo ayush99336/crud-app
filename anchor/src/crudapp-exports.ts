@@ -36,7 +36,7 @@ export function getCrudappProgramId(cluster: SolanaClusterId) {
 
 export * from './client/js'
 
-export function getCrudappProgramAccounts(rpc: SolanaClient['rpc']) {
+export function getCrudAppJournalEntryAccounts(rpc: SolanaClient['rpc']) {
   return getProgramAccountsDecoded(rpc, {
     decoder: getJournalEntryStateDecoder(),
     filter: getBase58Decoder().decode(JOURNAL_ENTRY_STATE_DISCRIMINATOR),

@@ -10,7 +10,7 @@ export function useWalletTransactionSignAndSend() {
 
     const transaction = createTransaction({
       feePayer: signer,
-      version: 0,
+      version: 'legacy',
       latestBlockhash,
       instructions: Array.isArray(ix) ? ix : [ix],
     })

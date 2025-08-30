@@ -1,6 +1,6 @@
 import {
   JournalEntryAccount,
-  getCrudappProgramAccounts,
+  getCrudAppJournalEntryAccounts,
   getCrudappProgramId,
   getCreateJournalEntryInstruction,
   getCreateJournalEntryInstructionAsync,
@@ -13,7 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { toast } from 'sonner'
-import { getProgramDerivedAddress, getUtf8Encoder, getAddressEncoder } from 'gill'
+import { getProgramDerivedAddress, getUtf8Encoder, getAddressEncoder, TransactionSigner, SolanaClient, Instruction, createTransaction, signTransactionMessageWithSigners, signAndSendTransactionMessageWithSigners, getBase58Decoder } from 'gill'
 import { useWalletUi } from '@wallet-ui/react'
 import { useWalletTransactionSignAndSend } from '../solana/use-wallet-transaction-sign-and-send'
 import { useClusterVersion } from '@/components/cluster/use-cluster-version'
@@ -21,12 +21,32 @@ import { toastTx } from '@/components/toast-tx'
 import { useWalletUiSigner } from '@/components/solana/use-wallet-ui-signer'
 import { install as installEd25519 } from '@solana/webcrypto-ed25519-polyfill'
 
+
 // polyfill ed25519 for browsers (to allow `generateKeyPairSigner` to work)
 installEd25519()
 
 export function useCrudappProgramId() {
   const { cluster } = useWalletUi()
   return useMemo(() => getCrudappProgramId(cluster.id), [cluster])
+}
+export function useCrudAppClient() {
+  const { client } = useWalletUi()
+  return client;
+}
+
+export function useCrudAppJournalEntryQuery() {
+  const client = useCrudAppClient()
+  const programId = useCrudappProgramId()
+  const query = useClusterVersion()
+
+  return useQuery({
+    retry: false,
+    queryKey: ['crudapp', 'journal-entry'],
+    queryFn: async () => {
+      if (!client) return [] as JournalEntryAccount[]
+      return await getCrudAppJournalEntryAccounts(client.rpc)
+    }
+  })
 }
 
 export function useCrudappProgram() {
@@ -42,19 +62,16 @@ export function useCrudappProgram() {
 }
 
 export function useCrudappCreateJournalEntryMutation() {
-  const { cluster } = useWalletUi()
-  const queryClient = useQueryClient()
+  const cluster = useClusterVersion()
   const signer = useWalletUiSigner()
   const signAndSend = useWalletTransactionSignAndSend()
   const programId = useCrudappProgramId()
+  const queryClient = useQueryClient()
+  const { client, cluster: walletCluster } = useWalletUi()
 
   return useMutation({
     mutationFn: async ({ title, message }: { title: string; message: string }) => {
       try {
-        console.log('Title:', title)
-        console.log('Message:', message)
-        console.log('Owner address:', signer.address)
-
         // Validate input lengths to match contract constraints
         if (title.length > 50) {
           throw new Error('Title exceeds 50 characters')
@@ -74,21 +91,15 @@ export function useCrudappCreateJournalEntryMutation() {
           ],
         })
 
-        console.log('Computed journal entry PDA:', journalEntryAddress)
-
-        // Try using the non-async version instead
-        const instruction = getCreateJournalEntryInstruction({
+        // Use the async version which might handle account setup automatically
+        const instruction = await getCreateJournalEntryInstructionAsync({
           journalEntry: journalEntryAddress,
           owner: signer,
           title,
           message,
-        }, { programAddress: programId })
-
-        console.log('Instruction created:', instruction)
-        console.log('Instruction accounts:', instruction.accounts)
+        })
 
         // Check if the account already exists
-        const { client } = useWalletUi()
         try {
           const existingAccount = await client.rpc.getAccountInfo(journalEntryAddress).send()
           if (existingAccount.value) {
@@ -100,30 +111,29 @@ export function useCrudappCreateJournalEntryMutation() {
             console.error('Error checking existing account:', accountError)
           }
         }
-
-        const result = await signAndSend(instruction, signer)
-        console.log('Transaction result:', result)
-        return result
+        // Send the instruction directly
+        return await signAndSend(instruction, signer)
       } catch (error) {
-        console.error('Error in mutation:', error)
         // Try to get more specific error information
         if (error instanceof Error) {
           console.error('Error message:', error.message)
-          console.error('Error stack:', error.stack)
         }
         throw error
       }
     },
     onSuccess: async (tx) => {
       toastTx(tx)
-      await queryClient.invalidateQueries({ queryKey: ['crudapp', 'accounts', { cluster }] })
+      await queryClient.invalidateQueries({ queryKey: ['crudapp', 'journal-entry'] })
     },
-    onError: () => toast.error('Failed to create journal entry'),
+    onError: (e: unknown) => {
+      const msg = e instanceof Error ? e.message : String(e)
+      toast.error(`Failed to create journal entry: ${msg}`)
+    },
   })
 }
 
 export function useCrudappUpdateJournalEntryMutation({ journalEntry }: { journalEntry: JournalEntryAccount }) {
-  const invalidateAccounts = useCrudappAccountsInvalidate()
+  const queryClient = useQueryClient()
   const signer = useWalletUiSigner()
   const signAndSend = useWalletTransactionSignAndSend()
   const programId = useCrudappProgramId()
@@ -131,6 +141,10 @@ export function useCrudappUpdateJournalEntryMutation({ journalEntry }: { journal
   return useMutation({
     mutationFn: async ({ message }: { message: string }) => {
       try {
+        // Prevent non-owners updating in UI
+        if (journalEntry.data.owner !== signer.address) {
+          throw new Error('Only the entry owner can edit this journal entry.')
+        }
         // Manually compute the PDA to match the original entry
         const [journalEntryAddress] = await getProgramDerivedAddress({
           programAddress: programId,
@@ -145,7 +159,7 @@ export function useCrudappUpdateJournalEntryMutation({ journalEntry }: { journal
           owner: signer,
           title: journalEntry.data.title,
           message,
-        }, { programAddress: programId })
+        })
 
         return await signAndSend(instruction, signer)
       } catch (error) {
@@ -155,12 +169,17 @@ export function useCrudappUpdateJournalEntryMutation({ journalEntry }: { journal
     },
     onSuccess: async (tx) => {
       toastTx(tx)
-      await invalidateAccounts()
+      await queryClient.invalidateQueries({ queryKey: ['crudapp', 'journal-entry'] })
     },
-    onError: () => toast.error('Failed to update journal entry'),
+    onError: (e: unknown) => {
+      const msg = e instanceof Error ? e.message : 'Failed to update journal entry'
+      toast(msg)
+    },
   })
-} export function useCrudappDeleteJournalEntryMutation({ journalEntry }: { journalEntry: JournalEntryAccount }) {
-  const invalidateAccounts = useCrudappAccountsInvalidate()
+}
+
+export function useCrudappDeleteJournalEntryMutation({ journalEntry }: { journalEntry: JournalEntryAccount }) {
+  const queryClient = useQueryClient()
   const signAndSend = useWalletTransactionSignAndSend()
   const signer = useWalletUiSigner()
   const programId = useCrudappProgramId()
@@ -168,6 +187,10 @@ export function useCrudappUpdateJournalEntryMutation({ journalEntry }: { journal
   return useMutation({
     mutationFn: async () => {
       try {
+        // Prevent non-owners deleting in UI
+        if (journalEntry.data.owner !== signer.address) {
+          throw new Error('Only the entry owner can delete this journal entry.')
+        }
         // Manually compute the PDA to match the original entry
         const [journalEntryAddress] = await getProgramDerivedAddress({
           programAddress: programId,
@@ -181,7 +204,7 @@ export function useCrudappUpdateJournalEntryMutation({ journalEntry }: { journal
           journalEntry: journalEntryAddress,
           owner: signer,
           title: journalEntry.data.title,
-        }, { programAddress: programId })
+        })
 
         return await signAndSend(instruction, signer)
       } catch (error) {
@@ -191,9 +214,12 @@ export function useCrudappUpdateJournalEntryMutation({ journalEntry }: { journal
     },
     onSuccess: async (tx) => {
       toastTx(tx)
-      await invalidateAccounts()
+      await queryClient.invalidateQueries({ queryKey: ['crudapp', 'journal-entry'] })
     },
-    onError: () => toast.error('Failed to delete journal entry'),
+    onError: (e: unknown) => {
+      const msg = e instanceof Error ? e.message : 'Failed to delete journal entry'
+      toast(msg)
+    },
   })
 }
 
@@ -202,7 +228,7 @@ export function useCrudappAccountsQuery() {
 
   return useQuery({
     queryKey: useCrudappAccountsQueryKey(),
-    queryFn: async () => await getCrudappProgramAccounts(client.rpc),
+    queryFn: async () => await getCrudAppJournalEntryAccounts(client.rpc),
   })
 }
 
@@ -217,4 +243,28 @@ function useCrudappAccountsQueryKey() {
   const { cluster } = useWalletUi()
 
   return ['crudapp', 'accounts', { cluster }]
+}
+
+
+export async function processTransaction(
+  signer: TransactionSigner,
+  client: SolanaClient,
+  instructions: Instruction[]
+) {
+  console.log('Instructions:', instructions)
+  const { value: latestBlockhash } = await client.rpc.getLatestBlockhash().send()
+
+  // Build a legacy transaction with the wallet signer as fee payer
+  const tx = createTransaction({
+    version: 'legacy',
+    feePayer: signer,
+    latestBlockhash,
+    instructions,
+  })
+
+  // Sign and send, then return the base58 signature
+  const sigBytes = await signAndSendTransactionMessageWithSigners(tx)
+  const sig = getBase58Decoder().decode(sigBytes)
+  console.log('Submitted tx:', sig)
+  return sig
 }
