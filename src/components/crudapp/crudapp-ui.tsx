@@ -63,12 +63,14 @@ function JournalEntryCard({ journalEntry }: { journalEntry: JournalEntryAccount 
     <Card>
       <CardHeader className="p-4">
         <CardTitle className="truncate text-base">{journalEntry.data.title}</CardTitle>
-        <CardDescription className="text-xs">
+        <CardDescription className="text-xs flex flex-col gap-1 items-start">
           <ExplorerLink address={journalEntry.address} label={ellipsify(journalEntry.address)} />
+          <ExplorerLink address={journalEntry.data.owner} className="text-muted-foreground" label={`by ${journalEntry.data.owner}`} />
         </CardDescription>
       </CardHeader>
       <CardContent className="p-4 pt-0">
-        <p className="text-sm break-words mb-3">{journalEntry.data.message}</p>
+        <p className="text-sm break-words mb-3">{journalEntry.data.message} </p>
+
         <div className="flex gap-2">
           <JournalEntryButtonUpdate journalEntry={journalEntry} />
           <JournalEntryButtonDelete journalEntry={journalEntry} />
