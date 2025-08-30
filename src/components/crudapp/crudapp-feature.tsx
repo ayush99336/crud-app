@@ -1,6 +1,6 @@
 import { WalletButton } from '../solana/solana-provider'
 import { CrudappButtonCreateJournalEntry, CrudappList, CrudappProgramExplorerLink, CrudappProgramGuard } from './crudapp-ui'
-import { AppHero } from '../app-hero'
+// removed unused AppHero import
 import { useWalletUi } from '@wallet-ui/react'
 
 export default function CrudappFeature() {

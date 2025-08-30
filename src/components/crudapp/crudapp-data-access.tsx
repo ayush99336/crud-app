@@ -1,20 +1,21 @@
+import { useWalletUi } from '@wallet-ui/react'
+function useCrudappAccountsQueryKey() {
+  const { cluster } = useWalletUi()
+  return ['crudapp', 'accounts', { cluster }]
+}
 import {
   JournalEntryAccount,
   getCrudAppJournalEntryAccounts,
   getCrudappProgramId,
-  getCreateJournalEntryInstruction,
   getCreateJournalEntryInstructionAsync,
-  getDeleteJournalEntryInstruction,
   getDeleteJournalEntryInstructionAsync,
-  getUpdateJournalInstruction,
-  getUpdateJournalInstructionAsync,
+  getUpdateJournalInstructionAsync
 } from '@project/anchor'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { getProgramDerivedAddress, getUtf8Encoder, getAddressEncoder, TransactionSigner, SolanaClient, Instruction, createTransaction, signTransactionMessageWithSigners, signAndSendTransactionMessageWithSigners, getBase58Decoder } from 'gill'
-import { useWalletUi } from '@wallet-ui/react'
+import { getProgramDerivedAddress, getUtf8Encoder, getAddressEncoder, TransactionSigner, SolanaClient, Instruction, createTransaction, signAndSendTransactionMessageWithSigners, getBase58Decoder } from 'gill'
 import { useWalletTransactionSignAndSend } from '../solana/use-wallet-transaction-sign-and-send'
 import { useClusterVersion } from '@/components/cluster/use-cluster-version'
 import { toastTx } from '@/components/toast-tx'
@@ -36,9 +37,6 @@ export function useCrudAppClient() {
 
 export function useCrudAppJournalEntryQuery() {
   const client = useCrudAppClient()
-  const programId = useCrudappProgramId()
-  const query = useClusterVersion()
-
   return useQuery({
     retry: false,
     queryKey: ['crudapp', 'journal-entry'],
@@ -50,24 +48,21 @@ export function useCrudAppJournalEntryQuery() {
 }
 
 export function useCrudappProgram() {
-  const { client, cluster } = useWalletUi()
+  const { client } = useWalletUi()
   const programId = useCrudappProgramId()
-  const query = useClusterVersion()
-
   return useQuery({
     retry: false,
-    queryKey: ['get-program-account', { cluster, clusterVersion: query.data }],
+    queryKey: ['get-program-account'],
     queryFn: () => client.rpc.getAccountInfo(programId).send(),
   })
 }
 
 export function useCrudappCreateJournalEntryMutation() {
-  const cluster = useClusterVersion()
   const signer = useWalletUiSigner()
   const signAndSend = useWalletTransactionSignAndSend()
   const programId = useCrudappProgramId()
   const queryClient = useQueryClient()
-  const { client, cluster: walletCluster } = useWalletUi()
+  const { client } = useWalletUi()
 
   return useMutation({
     mutationFn: async ({ title, message }: { title: string; message: string }) => {
@@ -105,10 +100,17 @@ export function useCrudappCreateJournalEntryMutation() {
           if (existingAccount.value) {
             throw new Error(`Journal entry "${title}" already exists for this wallet. Please choose a different title.`)
           }
-        } catch (accountError: any) {
+        } catch (accountError: unknown) {
           // If error is "account not found", that's good - we can create it
-          if (!accountError.message?.includes('not found')) {
-            console.error('Error checking existing account:', accountError)
+          if (
+            typeof accountError === 'object' &&
+            accountError !== null &&
+            'message' in accountError &&
+            typeof (accountError as { message?: unknown }).message === 'string'
+          ) {
+            if (!((accountError as { message: string }).message.includes('not found'))) {
+              console.error('Error checking existing account:', accountError)
+            }
           }
         }
         // Send the instruction directly
@@ -232,18 +234,7 @@ export function useCrudappAccountsQuery() {
   })
 }
 
-function useCrudappAccountsInvalidate() {
-  const queryClient = useQueryClient()
-  const queryKey = useCrudappAccountsQueryKey()
-
-  return () => queryClient.invalidateQueries({ queryKey })
-}
-
-function useCrudappAccountsQueryKey() {
-  const { cluster } = useWalletUi()
-
-  return ['crudapp', 'accounts', { cluster }]
-}
+// removed unused useCrudappAccountsInvalidate
 
 
 export async function processTransaction(

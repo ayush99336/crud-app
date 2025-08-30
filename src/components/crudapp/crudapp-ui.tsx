@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ExplorerLink } from '../cluster/cluster-ui'
 import { getCreateJournalEntryInstructionAsync, JournalEntryAccount } from '@project/anchor'
 import { ReactNode, useState } from 'react'
-import { get } from 'http'
+// removed unused get import
 export function CrudappProgramExplorerLink() {
   const programId = useCrudappProgramId()
 
